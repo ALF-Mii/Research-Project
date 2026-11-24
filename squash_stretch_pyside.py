@@ -229,10 +229,58 @@ class SquashStretchWindow(QtWidgets.QDialog):
 
         layout.addWidget(jnt_box)
 
+        # Rubber Hose Limb Box (3-Point with Mid/Elbow Ctrl)
+        rubber_box = QtWidgets.QGroupBox("Rubber Hose Limb (3-Point with Mid / Elbow Ctrl)")
+        rubber_layout = QtWidgets.QGridLayout(rubber_box)
+        rubber_layout.setSpacing(6)
+
+        rubber_layout.addWidget(QtWidgets.QLabel("Root Driver:"), 0, 0)
+        self.r_start_edit = QtWidgets.QLineEdit()
+        rubber_layout.addWidget(self.r_start_edit, 0, 1)
+        btn_r_start = QtWidgets.QPushButton("< Set")
+        btn_r_start.clicked.connect(lambda: self._set_from_sel(self.r_start_edit))
+        rubber_layout.addWidget(btn_r_start, 0, 2)
+
+        rubber_layout.addWidget(QtWidgets.QLabel("Mid / Elbow Driver:"), 1, 0)
+        self.r_mid_edit = QtWidgets.QLineEdit()
+        rubber_layout.addWidget(self.r_mid_edit, 1, 1)
+        btn_r_mid = QtWidgets.QPushButton("< Set")
+        btn_r_mid.clicked.connect(lambda: self._set_from_sel(self.r_mid_edit))
+        rubber_layout.addWidget(btn_r_mid, 1, 2)
+
+        rubber_layout.addWidget(QtWidgets.QLabel("End / Tip Driver:"), 2, 0)
+        self.r_end_edit = QtWidgets.QLineEdit()
+        rubber_layout.addWidget(self.r_end_edit, 2, 1)
+        btn_r_end = QtWidgets.QPushButton("< Set")
+        btn_r_end.clicked.connect(lambda: self._set_from_sel(self.r_end_edit))
+        rubber_layout.addWidget(btn_r_end, 2, 2)
+
+        rubber_layout.addWidget(QtWidgets.QLabel("Upper Joint(s):"), 3, 0)
+        self.r_upper_jnt_edit = QtWidgets.QLineEdit()
+        rubber_layout.addWidget(self.r_upper_jnt_edit, 3, 1)
+        btn_r_ujnt = QtWidgets.QPushButton("< Set Sel")
+        btn_r_ujnt.clicked.connect(lambda: self._set_from_sel(self.r_upper_jnt_edit, multi=True))
+        rubber_layout.addWidget(btn_r_ujnt, 3, 2)
+
+        rubber_layout.addWidget(QtWidgets.QLabel("Lower Joint(s):"), 4, 0)
+        self.r_lower_jnt_edit = QtWidgets.QLineEdit()
+        rubber_layout.addWidget(self.r_lower_jnt_edit, 4, 1)
+        btn_r_ljnt = QtWidgets.QPushButton("< Set Sel")
+        btn_r_ljnt.clicked.connect(lambda: self._set_from_sel(self.r_lower_jnt_edit, multi=True))
+        rubber_layout.addWidget(btn_r_ljnt, 4, 2)
+
+        self.btn_build_rubber = QtWidgets.QPushButton("BUILD RUBBER HOSE LIMB (DUAL S&S)")
+        self.btn_build_rubber.setFixedHeight(32)
+        self.btn_build_rubber.setStyleSheet("background-color: #2b593f; font-weight: bold;")
+        self.btn_build_rubber.clicked.connect(self._on_build_rubber)
+        rubber_layout.addWidget(self.btn_build_rubber, 5, 0, 1, 3)
+
+        layout.addWidget(rubber_box)
+
         # Action Buttons
-        self.btn_build = QtWidgets.QPushButton("BUILD SQUASH & STRETCH")
+        self.btn_build = QtWidgets.QPushButton("BUILD STANDARD SQUASH & STRETCH")
         self.btn_build.setObjectName("buildBtn")
-        self.btn_build.setFixedHeight(36)
+        self.btn_build.setFixedHeight(34)
         self.btn_build.clicked.connect(self._on_build)
         layout.addWidget(self.btn_build)
 
@@ -368,6 +416,10 @@ class SquashStretchWindow(QtWidgets.QDialog):
         btn_limb.clicked.connect(lambda: ss.create_test_rig("cartoon_limb"))
         single_layout.addWidget(btn_limb)
 
+        btn_rubber = QtWidgets.QPushButton("4. Rubber Hose Arm (with Mid/Elbow Ctrl)")
+        btn_rubber.clicked.connect(lambda: ss.create_test_rig("rubber_limb"))
+        single_layout.addWidget(btn_rubber)
+
         layout.addWidget(single_box)
         layout.addStretch()
         self.tabs.addTab(tab, "Showcase")
@@ -410,6 +462,33 @@ class SquashStretchWindow(QtWidgets.QDialog):
             self._set_status(f"Built Squash & Stretch on {', '.join(targets)}!")
         except Exception as e:
             self._set_status(f"Error: {e}", error=True)
+
+    def _on_build_rubber(self):
+        s = self.r_start_edit.text().strip()
+        m = self.r_mid_edit.text().strip()
+        e = self.r_end_edit.text().strip()
+        uj = [j.strip() for j in self.r_upper_jnt_edit.text().split(",") if j.strip()]
+        lj = [j.strip() for j in self.r_lower_jnt_edit.text().split(",") if j.strip()]
+        axis = self.axis_combo.currentText()
+        pfx = self.prefix_edit.text().strip() or "rubber"
+
+        if not s or not m or not e or not uj or not lj:
+            self._set_status("Start, Mid, End drivers and Upper/Lower joints required!", error=True)
+            return
+
+        try:
+            res = ss.build_rubber_limb(
+                start_driver=s,
+                mid_driver=m,
+                end_driver=e,
+                upper_joints=uj,
+                lower_joints=lj,
+                primary_axis=axis,
+                prefix=pfx,
+            )
+            self._set_status("Rubber Limb built with dual volume-preserving segments!")
+        except Exception as err:
+            self._set_status(f"Error: {err}", error=True)
 
     def _on_remove(self):
         sel = cmds.ls(selection=True)

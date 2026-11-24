@@ -36,6 +36,7 @@ This tool provides:
 - **Exact Volume Preservation:** Enforces constant 3D volume ($S_x \cdot S_y \cdot S_z = 1.0$) with user-controlled exaggeration exponents.
 - **Topology & Rig Agnostic:** Works on any 2-point driver setup or multi-joint chain (bipeds, quadrupeds, tails, spines, balls, props).
 - **Bidirectional Blendshape Drivers:** Automatically fires squash blendshapes (e.g. cheek puffs, belly squashes) on compression, and stretch blendshapes on elongation.
+- **Rubber Hose Elbow Engine:** Dual-segment limb rigging with independent upper/lower volume preservation ($V = 1.0$), allowing the elbow to bend and stretch like rubber while preserving rigid hands/accessories.
 - **JSON Preset Engine:** One-click saving and loading of character deformation profiles (Cartoony, Realistic, Mechanical, Impact).
 - **Multi-Character Animated Showcase:** 3-character side-by-side animated demonstration scene with automatic 120-frame keyframing and playblast exporter.
 - **Modern PySide6 UI:** Dark-themed Qt window with live parameter readouts, preset browsing, and one-click rigging actions.
@@ -111,6 +112,18 @@ The tool connects deformation deltas directly into Maya `blendShape` target weig
   $$\text{Weight}_{\text{stretch}} = \text{clamp}\Big(0.0,\, 1.0,\, (S - 1.0) \cdot \text{multiplier}\Big)$$
 
 Animators can keyframe or dial `squashBS_mult` and `stretchBS_mult` directly in the Channel Box to fine-tune how aggressively the character's facial/body shapes react.
+
+---
+
+## Rubber Hose Limb Rigging (Dual-Segment Volume Preservation)
+
+The tool includes a dedicated **Rubber Hose Engine** (`build_rubber_limb`) designed for stylized characters whose limbs need to bend like rubber while preserving rigid hands, feet, or props:
+- **3-Point Articulated Control:** Separate root (Shoulder/Hip), mid (Elbow/Knee), and tip (Wrist/Foot) controllers.
+- **Dual-Segment Mathematical Preservers:**
+  - **Upper Arm Segment:** Distance between Shoulder and Elbow drives the upper joint with exact volume math ($S_x \cdot S_y \cdot S_z = 1.0$).
+  - **Forearm Segment:** Distance between Elbow and Wrist drives the lower joint with independent volume math.
+- **Rigid Shape Preservation:** Non-stretching elements (such as `HandROCK` or joint cuffs `ARMROOT_01`–`05`) are bound rigidly to the non-scaling wrist joint, maintaining 100% rigid form without lateral deformation while the arm noodles and bends.
+- **High-Visibility Controller Offset:** Shoulder and elbow controllers are offset from character geometry for effortless selection in complex viewports.
 
 ---
 

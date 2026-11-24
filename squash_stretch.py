@@ -280,6 +280,101 @@ def build_squash_stretch(
         cmds.undoInfo(closeChunk=True)
 
 
+def build_rubber_limb(
+    start_driver: str,
+    mid_driver: str,
+    end_driver: str,
+    upper_joints: List[str],
+    lower_joints: List[str],
+    ctrl_for_upper_attrs: Optional[str] = None,
+    ctrl_for_lower_attrs: Optional[str] = None,
+    primary_axis: str = "X",
+    prefix: str = "rubber_limb",
+) -> dict:
+    """Build a 2-segment rubber-hose limb with independent volume preservation.
+
+    Enables cartoon/rubber elbow bending where moving the mid/elbow controller
+    stretches and squashes both the upper limb and lower limb independently,
+    each with its own volume preservation math (V = 1.0).
+
+    Parameters
+    ----------
+    start_driver : str
+        Shoulder/hip controller or root transform.
+    mid_driver : str
+        Elbow/knee controller driving the rubber bend.
+    end_driver : str
+        Wrist/foot controller driving the tip.
+    upper_joints : list of str
+        Joints in the upper segment (e.g. shoulder/bicep).
+    lower_joints : list of str
+        Joints in the lower segment (e.g. elbow/forearm).
+    ctrl_for_upper_attrs : str, optional
+        Controller where upper segment animator attributes reside (defaults to mid_driver).
+    ctrl_for_lower_attrs : str, optional
+        Controller where lower segment animator attributes reside (defaults to end_driver).
+    primary_axis : str
+        Stretch axis ('X', 'Y', or 'Z'). Default 'X'.
+    prefix : str
+        Naming prefix.
+
+    Returns
+    -------
+    dict
+        References to both segment setups and master meta node.
+    """
+    cmds.undoInfo(openChunk=True, chunkName=f"Build_RubberLimb_{prefix}")
+    try:
+        # Segment 1: Upper Limb (Start to Mid)
+        upper_ctrl = ctrl_for_upper_attrs or mid_driver
+        res_upper = build_squash_stretch(
+            start_driver=start_driver,
+            end_driver=mid_driver,
+            target_joints=upper_joints,
+            ctrl_for_attrs=upper_ctrl,
+            primary_axis=primary_axis,
+            prefix=f"{prefix}_upper",
+        )
+
+        # Segment 2: Lower Limb (Mid to End)
+        lower_ctrl = ctrl_for_lower_attrs or end_driver
+        res_lower = build_squash_stretch(
+            start_driver=mid_driver,
+            end_driver=end_driver,
+            target_joints=lower_joints,
+            ctrl_for_attrs=lower_ctrl,
+            primary_axis=primary_axis,
+            prefix=f"{prefix}_lower",
+        )
+
+        # Master Meta Node linking both segments for unified tracking and 1-click removal
+        master_meta = cmds.createNode(META_NODE_TYPE, name=f"{prefix}_Master_Meta")
+        cmds.addAttr(master_meta, longName=META_TAG_ATTR, attributeType="bool", defaultValue=True)
+        cmds.addAttr(master_meta, longName="isRubberMaster", attributeType="bool", defaultValue=True)
+        cmds.addAttr(master_meta, longName="childMetaNodes", dataType="string")
+        cmds.setAttr(
+            f"{master_meta}.childMetaNodes",
+            f"{res_upper['meta_node']},{res_lower['meta_node']}",
+            type="string",
+        )
+
+        # Cross-link master meta to mid and end drivers
+        for c in (mid_driver, end_driver):
+            if not cmds.attributeQuery("rubberMasterMeta", node=c, exists=True):
+                cmds.addAttr(c, longName="rubberMasterMeta", attributeType="message")
+            cmds.connectAttr(f"{master_meta}.message", f"{c}.rubberMasterMeta", force=True)
+
+        return {
+            "master_meta": master_meta,
+            "upper_setup": res_upper,
+            "lower_setup": res_lower,
+            "mid_ctrl": mid_driver,
+            "end_ctrl": end_driver,
+        }
+    finally:
+        cmds.undoInfo(closeChunk=True)
+
+
 def remove_squash_stretch(ctrl_or_meta: str) -> bool:
     """Remove a squash and stretch setup cleanly and restore joint scales."""
     if not cmds.objExists(ctrl_or_meta):
@@ -287,10 +382,24 @@ def remove_squash_stretch(ctrl_or_meta: str) -> bool:
         return False
 
     meta_node = ctrl_or_meta
-    if cmds.attributeQuery("ssMetaNode", node=ctrl_or_meta, exists=True):
+    if cmds.attributeQuery("rubberMasterMeta", node=ctrl_or_meta, exists=True):
+        conn = cmds.listConnections(f"{ctrl_or_meta}.rubberMasterMeta", destination=False, source=True)
+        if conn:
+            meta_node = conn[0]
+    elif cmds.attributeQuery("ssMetaNode", node=ctrl_or_meta, exists=True):
         conn = cmds.listConnections(f"{ctrl_or_meta}.ssMetaNode", destination=False, source=True)
         if conn:
             meta_node = conn[0]
+
+    if cmds.attributeQuery("isRubberMaster", node=meta_node, exists=True):
+        children_str = cmds.getAttr(f"{meta_node}.childMetaNodes") or ""
+        children = [c.strip() for c in children_str.split(",") if c.strip()]
+        for child in children:
+            if cmds.objExists(child):
+                remove_squash_stretch(child)
+        if cmds.objExists(meta_node):
+            cmds.delete(meta_node)
+        return True
 
     if not cmds.attributeQuery(META_TAG_ATTR, node=meta_node, exists=True):
         cmds.warning(f"No Squash & Stretch metadata found on {ctrl_or_meta}")
@@ -760,6 +869,54 @@ def create_test_rig(rig_type: str = "bouncing_ball") -> dict:
             "hip_ctrl": hip_ctrl,
             "foot_ctrl": foot_ctrl,
             "setup": ss_result,
+        }
+
+    elif rig_type == "rubber_limb":
+        cmds.select(clear=True)
+        shoulder_jnt = cmds.joint(name="rl_shoulder_jnt", position=(0, 6.0, 0))
+        elbow_jnt = cmds.joint(name="rl_elbow_jnt", position=(0, 3.0, 0))
+        wrist_jnt = cmds.joint(name="rl_wrist_jnt", position=(0, 0.0, 0))
+        cmds.joint(shoulder_jnt, edit=True, orientJoint="xyz", secondaryAxisOrient="yup", children=True)
+
+        cyl = cmds.polyCylinder(radius=0.7, height=6.0, subdivisionsY=16, name="rl_limb_geo")[0]
+        cmds.move(0, 3.0, 0, cyl)
+        cmds.skinCluster([shoulder_jnt, elbow_jnt, wrist_jnt], cyl, name="rl_skinCluster")
+
+        shoulder_ctrl = cmds.circle(normal=(0, 1, 0), radius=1.8, name="rl_shoulder_ctrl")[0]
+        cmds.move(0, 6.0, 0, shoulder_ctrl)
+        cmds.parentConstraint(shoulder_ctrl, shoulder_jnt, maintainOffset=True)
+
+        elbow_ctrl = cmds.circle(normal=(0, 0, 1), radius=1.2, name="rl_elbow_ctrl")[0]
+        cmds.move(0, 3.0, -1.0, elbow_ctrl)
+
+        wrist_ctrl = cmds.circle(normal=(0, 1, 0), radius=1.6, name="rl_wrist_ctrl")[0]
+        cmds.move(0, 0, 0, wrist_ctrl)
+
+        ik1 = cmds.ikHandle(startJoint=shoulder_jnt, endEffector=elbow_jnt, solver="ikSCsolver", name="rl_upper_ik")[0]
+        cmds.setAttr(f"{ik1}.visibility", 0)
+        cmds.parent(ik1, elbow_ctrl)
+
+        ik2 = cmds.ikHandle(startJoint=elbow_jnt, endEffector=wrist_jnt, solver="ikSCsolver", name="rl_lower_ik")[0]
+        cmds.setAttr(f"{ik2}.visibility", 0)
+        cmds.parent(ik2, wrist_ctrl)
+
+        res = build_rubber_limb(
+            start_driver=shoulder_ctrl,
+            mid_driver=elbow_ctrl,
+            end_driver=wrist_ctrl,
+            upper_joints=[shoulder_jnt],
+            lower_joints=[elbow_jnt],
+            primary_axis="X",
+            prefix="rl_ss",
+        )
+        cmds.select(elbow_ctrl)
+        return {
+            "type": "rubber_limb",
+            "geo": cyl,
+            "shoulder_ctrl": shoulder_ctrl,
+            "elbow_ctrl": elbow_ctrl,
+            "wrist_ctrl": wrist_ctrl,
+            "setup": res,
         }
 
     else:

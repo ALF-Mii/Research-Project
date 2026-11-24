@@ -61,7 +61,13 @@ Show the class the modern dark-themed Qt window with its 4 tabs: **Rigging**, **
    - Select **"Mechanical Hard-Surface"** $\to$ click **Apply** (volume factor drops to 0.0, strict limits, robotic feel).
 3. Move the controller up and down to show how the character's physical deformation profile instantly transforms.
 
-### Step 4: Clean Reversal / Safe Deconstruction (15 seconds)
+### Step 4: Demonstrate Rubber Hose Elbow on Master Character (45 seconds)
+1. In Maya, select the bright green **Elbow Controller** (`L_elbow_CTRL`):
+   - Move it in 3D space: demonstrate how the arm bends like rubber with independent dual-segment volume preservation on both upper arm and forearm.
+2. Select the cyan **Wrist Controller** (`L_arm_IK_CTRL`):
+   - Pull the arm past rest length: show that the arm body stretches and thins, while the **`HandROCK`** and **`ARMROOTs`** maintain 100% rigid form without lateral distortion.
+
+### Step 5: Clean Reversal / Safe Deconstruction (15 seconds)
 1. Click **"REMOVE SELECTED SETUP"**.
 2. Show that Maya's joints cleanly revert to $(1, 1, 1)$ without breaking the rig or leaving junk nodes behind.
 
