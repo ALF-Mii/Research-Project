@@ -125,6 +125,18 @@ The tool includes a dedicated **Rubber Hose Engine** (`build_rubber_limb`) desig
 - **Rigid Shape Preservation:** Non-stretching elements (such as `HandROCK` or joint cuffs `ARMROOT_01`–`05`) are bound rigidly to the non-scaling wrist joint, maintaining 100% rigid form without lateral deformation while the arm noodles and bends.
 - **High-Visibility Controller Offset:** Shoulder and elbow controllers are offset from character geometry for effortless selection in complex viewports.
 
+### Repairing a Stiff Rubber Elbow
+
+If a rubber limb stops stretching after manual node edits, run the verifier/repair utility in Maya's Python tab:
+
+```python
+import repair_rubber_limb as rrl
+rrl.verify()   # read-only report
+rrl.repair()   # restore the L arm's two segments
+```
+
+The repair reads each segment's rest length from its `SS_Meta` node (never the current pose), reconnects the controls' world matrices to the distance nodes, preserves the `stretchOffset` chain, and resets the neutral blend value to `1.0`.
+
 ---
 
 ## JSON Preset System
