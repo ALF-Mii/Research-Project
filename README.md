@@ -137,6 +137,19 @@ rrl.repair()   # restore the L arm's two segments
 
 The repair reads each segment's rest length from its `SS_Meta` node (never the current pose), reconnects the controls' world matrices to the distance nodes, preserves the `stretchOffset` chain, and resets the neutral blend value to `1.0`.
 
+### Softening Ugly Elbow Deformation
+
+If the rubber bend pinches or kinks on large moves, use:
+
+```python
+import soften_rubber_elbow as sre
+sre.apply_all()
+```
+
+This zeros the four demo controllers to rest, rebuilds smooth four-joint skin weights (instead of a hard 50/50 elbow band), and drives `L_elbow_rubber_JNT` scale from the geometric mean of both segment stretches with matching volume preservation — so the mid section stretches with its neighbours instead of staying at `1.0`.
+
+All changes are wrapped in one Maya undo chunk. Back up your scene before running on a posed character.
+
 ---
 
 ## JSON Preset System
