@@ -122,7 +122,7 @@ The tool includes a dedicated **Rubber Hose Engine** (`build_rubber_limb`) desig
 - **Dual-Segment Mathematical Preservers:**
   - **Upper Arm Segment:** Distance between Shoulder and Elbow drives the upper joint with exact volume math ($S_x \cdot S_y \cdot S_z = 1.0$).
   - **Forearm Segment:** Distance between Elbow and Wrist drives the lower joint with independent volume math.
-- **Rigid Shape Preservation:** Non-stretching elements (such as `HandROCK` or joint cuffs `ARMROOT_01`–`05`) are bound rigidly to the non-scaling wrist joint, maintaining 100% rigid form without lateral deformation while the arm noodles and bends.
+- **Rigid Shape Preservation:** Non-stretching elements (such as `HandROCK` or joint cuffs `ARMROOT_01`–`05`) are kept rigid and attached to a locator that tracks the deformed limb tip, so they stay attached while only the arm noodles and bends. They are parented to an attachment group whose origin is constrained to that tip, so elbow and wrist rotations carry the hand around the arm end without drifting off-center or squashing. Use the **Rigid Follow** tab (or pass `deforming_mesh` / `rigid_meshes` to `build_rubber_limb`) to create this attachment; the tab's **Rotation Follow** field overrides the rotation source.
 - **High-Visibility Controller Offset:** Shoulder and elbow controllers are offset from character geometry for effortless selection in complex viewports.
 
 ### Repairing a Stiff Rubber Elbow
@@ -147,6 +147,8 @@ sre.apply_all()
 ```
 
 This zeros the four demo controllers to rest, rebuilds smooth four-joint skin weights (instead of a hard 50/50 elbow band), and drives `L_elbow_rubber_JNT` scale from the geometric mean of both segment stretches with matching volume preservation — so the mid section stretches with its neighbours instead of staying at `1.0`.
+
+The wrist-end falloff now stops at the actual arm mesh tip instead of `L_hand_end_JNT`; the tip is weighted 100% to `L_wrist_JNT` and the rigid-follow driver is synced to those weights. This keeps `HandROCK` and `ARMROOT_*` anchored while `L_elbow_rubber_CTRL` deforms only the middle of the arm; moving `L_wrist_CTRL` still carries the hand and arm tip together. The rigid-follow driver is also orient-constrained to `L_wrist_JNT`, and the rigid meshes are parented to `L_hand_attachment_FOLLOW` at the deformed arm tip, so rotating `L_elbow_CTRL` turns the hand and cuffs around the arm end while they stay centered and keep their shape.
 
 All changes are wrapped in one Maya undo chunk. Back up your scene before running on a posed character.
 
@@ -246,6 +248,22 @@ build_squash_stretch(
 ) -> dict
 ```
 
+### `build_rigid_follow(...)`
+```python
+build_rigid_follow(
+    deforming_mesh: str,
+    rigid_meshes: list[str],
+    skin_cluster: str = None,
+    tip_vertex: str = None,
+    primary_axis: str = "X",
+    prefix: str = "ss_rigid_follow",
+    end_driver: str = None,
+    link_nodes: list[str] = None
+) -> dict
+```
+Disables skinning on rigid accessory meshes and attaches their transforms to the
+deforming mesh's exact skinned tip point. Clean up with `remove_rigid_follow(node)`.
+
 ### `connect_blendshape_driver(...)`
 ```python
 connect_blendshape_driver(
@@ -269,6 +287,37 @@ Cleanly reverts joint scales and deletes all helper nodes.
 
 ---
 
+## Demo Videos
+
+- **Tool recording (1-3 min):** [`tutorials/SquashStretchTool_Demo.mp4`](tutorials/SquashStretchTool_Demo.mp4) — screen recording showing the Squash & Stretch tool/UI in action.
+- **Character arm clip:** [`movies/character_arm_clip.mp4`](movies/character_arm_clip.mp4) — the rubber-hose arm rig applied to my own character's arm (the in-class test case).
+- **Animated showcase playblast:** [`movies/demo_showcase.mp4`](movies/demo_showcase.mp4) — 3-character side-by-side showcase output.
+
+---
+
+## What I Learned
+
+- **Volume preservation is easiest to trust when the math is explicit.** Driving lateral scale from the stretch ratio ($S^{-0.5\cdot k}$) and verifying $S_x \cdot S_y \cdot S_z = 1.0$ in Maya made the rig behavior predictable instead of “feel-based.”
+- **Maya rig nodes fail in subtle ways when dependencies are wrong.** The biggest lesson was avoiding DAG cycles/double transforms by reading world transforms through `decomposeMatrix` / world-matrix connections instead of mixing constrained hierarchies into the distance math.
+- **A reusable tool needs to survive real character rigs, not just clean test rigs.** The rubber-hose elbow work (dual-segment preservation, rigid accessories, hand/cuff follow) exposed issues that never showed up on the simple ball/limb demos: stiff elbows, ugly deformation, and rigid parts drifting off-center.
+- **UI/workflow matters as much as the node network.** Rebuilding the interface into a clearer PySide6 workflow (and later a Mixamo-style auto-rig direction) showed that the same engine is much more usable when the setup steps match how an animator actually thinks.
+
+## What Doesn't Work Yet
+
+- **It is still Maya-only.** The tool works inside Maya, but it does not yet push into a new program or a cross-software workflow (which was the main feedback for the next project direction).
+- **Real-character setup still needs more manual validation.** The newer Mixamo-style 2-tab auto-rig flow was smoke-tested on a clean cylinder, but a full mouse-click/manual placement pass on a real character arm mesh is still pending.
+- **The rigid-accessory workflow is sensitive to mesh/skin edge cases.** It depends on finding the correct deforming mesh/skin/tip vertex; unusual hierarchies, dense meshes, or nonstandard naming can still require manual selection/fixes.
+- **Polish/robustness gaps remain.** Per-vertex scans can be slow on dense meshes, some UI actions still need safer confirmation/cleanup behavior, and the repo still contains working handoff/temp-era files from iteration.
+
+## What's Next
+
+- **Port the core idea beyond Maya.** Next project direction: build a custom painterly/toon lighting tool in Unreal Engine (new software, new kind of tool) while carrying over the lesson of building animator-friendly controls.
+- **Harden the auto-rig workflow on real character meshes.** Do a full end-to-end test on production-style character arms, including click-to-place markers, dense geo, and accessory attachment.
+- **Package the demo assets cleanly.** Keep the in-repo character-arm clip and tool recording easy to find, and add a short written walkthrough that maps the recording to the exact rig steps.
+- **Refactor for maintainability.** Split the growing engine/UI scripts into smaller modules and add a small repeatable test checklist for the common rig cases (ball, limb, rubber hose, rigid accessories).
+
+---
+
 ## Milestones & Progress
 
 - [x] **Week 1 (Nov 10): Core Rigging Engine**
@@ -287,4 +336,6 @@ Cleanly reverts joint scales and deletes all helper nodes.
   - 3-Character animated showcase scene with 120-frame animation (`showcase.py`).
   - Automatic playblast exporter.
   - Presentation notes and live demo script (`PRESENTATION_NOTES.md`).
-- [ ] **Class Presentation (Nov 24)**
+- [x] **Class Presentation (Nov 24)**
+  - Presented the rubber-hose rig on a personal character arm in class.
+  - Instructor feedback received: add a 1-3 minute tool recording, include the character-arm clip in the repo, and document what was learned / what doesn't work yet / what's next.
